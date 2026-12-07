@@ -76,7 +76,10 @@ let repoInfo = null;
 async function getRepo() { if (!repoInfo) repoInfo = await gh(""); return repoInfo; }
 async function mainFile(path) {
   const r = await getRepo();
-  try { return await gh(`/contents/${path}?ref=${encodeURIComponent(r.default_branch)}`, { accept: "application/vnd.github.raw+json" }); }
+  // Always return the file as plain text. GitHub labels raw file downloads "application/vnd.github.raw+json"
+  // even for .txt/.toml files, so letting gh() pick JSON-vs-text by content type breaks every non-JSON file
+  // and hands JSON files back as objects instead of text.
+  try { const res = await gh(`/contents/${path}?ref=${encodeURIComponent(r.default_branch)}`, { accept: "application/vnd.github.raw+json", raw: true }); return await res.text(); }
   catch (e) { if (e.status === 404) return null; throw e; }
 }
 async function listDir(path) {
@@ -171,8 +174,10 @@ function tomlValue(toml, section, key) {
   return m ? (m[2] ?? m[1].trim()) : null;
 }
 async function loadRepoConfig() {
-  const [topics, prompt, cfg, hist] = await Promise.all([
-    mainFile("topics.txt"), mainFile("prompts/script_prompt.txt"), mainFile("config.toml"), mainFile("scripts/history.json")]);
+  // One unreadable file shouldn't wipe out the others.
+  const [topics, prompt, cfg, hist] = (await Promise.allSettled([
+    mainFile("topics.txt"), mainFile("prompts/script_prompt.txt"), mainFile("config.toml"), mainFile("scripts/history.json")]))
+    .map(r => r.status === "fulfilled" ? r.value : null);
   if (topics) RC.themes = topics.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith("#"));
   if (prompt) RC.prompt = prompt;
   if (cfg) {
@@ -198,17 +203,19 @@ async function loadPendingScripts() {
     if (!files.length) { box.innerHTML = ""; return; }
     const loaded = await Promise.all(files.map(async f => {
       try { return { ...f, script: cleanScript(parseJSON(await mainFile(f.path))) }; }
-      catch { return { ...f, script: null }; }
+      catch (e) { return { ...f, script: null, error: e.message }; }
     }));
     box.innerHTML = "";
     for (const f of loaded) {
       const el = document.createElement("div"); el.className = "card job"; el.style.cursor = "pointer";
       const words = f.script ? wordCount(f.script.scenes) : 0;
       el.innerHTML = `<div style="min-width:0;flex:1"><div class="t">${esc(f.script?.title || f.name)}</div>
-        <div class="small muted">${f.script ? words + " words" : "Couldn't read this file"}</div></div>
+        <div class="small muted">${f.script ? (f.script.template === "news" ? "News · " : "") + words + " words" +
+          (f.script.grounding && f.script.grounding.problems && f.script.grounding.problems.length ? ` · ⚠️ ${f.script.grounding.problems.length} figure(s) to check` : "")
+          : "Couldn't read this file — " + esc(f.error || "unknown error")}</div></div>
         <button class="btn sm primary">Review</button>`;
       $("button", el).onclick = () => {
-        if (!f.script) return toast("Couldn't parse " + f.name, true);
+        if (!f.script) return toast(`Couldn't open ${f.name}: ${f.error || "unknown error"}`, true);
         draft = { ...f.script, theme: f.script.topic, upload_youtube: S.autoYT, _pendingPath: f.path, _pendingSha: f.sha };
         store.set("draft", draft); showDraft();
         $("#draft").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -331,7 +338,19 @@ function showDraft() {
     const visualPlaceholder = isDiagram ? `animated ${sc.diagram || "flow"} diagram` : "stock footage search words";
     el.innerHTML = `<div class="n"><span>SCENE ${i + 1}</span><button class="x" title="Remove scene" aria-label="Remove scene">✕</button></div>
       <textarea rows="2"></textarea><div class="vis">${isDiagram ? "◆" : "🎞"}<input type="text" placeholder="${esc(visualPlaceholder)}"></div>`;
-    const ta = $("textarea", el), vi = $("input", el);
+    if (sc.card && typeof sc.card === "object") {
+      // News cards: the on-screen figure is the thing most worth double-checking, so it's editable here.
+      const key = sc.card.value !== undefined ? "value" : sc.card.headline !== undefined ? "headline" : sc.card.chapter !== undefined ? "chapter" : null;
+      const row = document.createElement("div"); row.className = "vis";
+      row.innerHTML = `🧾 <span class="small muted" style="white-space:nowrap">${esc(sc.card.type || "card")}${sc.card.kicker ? " · " + esc(sc.card.kicker) : ""}</span>`;
+      if (key) {
+        const ci = document.createElement("input"); ci.type = "text"; ci.value = sc.card[key]; ci.setAttribute("aria-label", "On-screen " + key);
+        ci.oninput = () => { sc.card[key] = ci.value; saveDraft(); };
+        row.append(ci);
+      }
+      el.append(row);
+    }
+    const ta = $("textarea", el), vi = $(".vis input", el);
     ta.value = sc.text; vi.value = sc.visual;
     const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
     ta.oninput = () => { sc.text = ta.value; (sc.visual_beats||[]).forEach(b=>delete b.narration);fit(); saveDraft(); };
@@ -339,7 +358,9 @@ function showDraft() {
     $(".x", el).onclick = () => { if (draft.scenes.length > 1) { draft.scenes.splice(i, 1); saveDraft(); showDraft(); } };
     box.appendChild(el); requestAnimationFrame(fit);
   });
-  $("#d-facts").innerHTML = draft.fact_check.length ? draft.fact_check.map(f => `<li>${esc(f)}</li>`).join("") : "<li>No claims listed — skim the script for anything that sounds off.</li>";
+  const flagged = (draft.grounding && Array.isArray(draft.grounding.problems)) ? draft.grounding.problems : [];
+  $("#d-facts").innerHTML = flagged.map(p => `<li class="err">⚠️ ${esc(p)}</li>`).join("") +
+    (draft.fact_check.length ? draft.fact_check.map(f => `<li>${esc(f)}</li>`).join("") : "<li>No claims listed — skim the script for anything that sounds off.</li>");
   const ac = $("#d-autocheck"), check = draft._autoCheck || StudioCore.autoApprove(draft);
   if (S.autoApprove) {
     ac.hidden = false;
@@ -459,7 +480,7 @@ $("#btn-write").onclick = () => {
 };
 $("#btn-rewrite").onclick = () => doWrite(draft?.theme || theme || "surprising science facts");
 function cleanedForRender(d) {
-  const { _pendingPath, _pendingSha, _autoCheck, ...rest } = d;
+  const { _pendingPath, _pendingSha, _autoCheck, source_text, grounding, ...rest } = d;
   const sc = { ...rest, scenes: d.scenes.filter(s => s.text.trim()).map(s => ({
     ...s, text: s.text.trim(), visual: s.visual.trim() || d.topic || d.title,
     ...(s.visual_type ? { visual_type: s.visual_type } : {}), ...(s.diagram ? { diagram: s.diagram } : {})

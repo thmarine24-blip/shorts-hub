@@ -255,7 +255,7 @@ $('#v-cancel').onclick=async()=>{
 (()=>{const h=$('header.top');const on=()=>h.classList.toggle('scrolled',window.scrollY>4);window.addEventListener('scroll',on,{passive:true});on();})();
 // ── one-box controls: look, length, rotating examples ──
 (()=>{
-  const hints={auto:'Links & articles become news videos',story:'A narrated story over footage',news:'Animated figures, headlines & charts'};
+  const hints={auto:'Branded look with on-screen graphics · links & articles become news videos',story:'Plain look: footage and captions only',news:'Graphics-heavy: figures, headlines & charts'};
   const syncLook=()=>{const v=store.get('look','auto');$$('.look-pill').forEach(p=>p.classList.toggle('active',p.dataset.look===v));$('#look-hint').textContent=hints[v]||'';};
   $$('.look-pill').forEach(p=>p.onclick=()=>{store.set('look',p.dataset.look);syncLook();});
   syncLook();

@@ -46,7 +46,7 @@ function mmss(sec) { sec = Math.max(0, Math.round(sec)); if (sec >= 3600) return
 function idTime(id) { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(id || ""); return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : null; }
 
 /* ───────────────────────── settings ───────────────────────── */
-const DEFAULTS = { owner: "thmarine24-blip", repo: "ai-shorts-pipeline", token: "", gemini: "", model: "gemini-flash-latest", autoYT: false };
+const DEFAULTS = { owner: "thmarine24-blip", repo: "ai-shorts-pipeline", token: "", gemini: "", model: "gemini-flash-latest", autoYT: false, autoApprove: false };
 let S = { ...DEFAULTS, ...store.get("settings", {}) };
 const API = "https://api.github.com";
 const configured = () => !!(S.owner && S.repo && S.token);
@@ -78,6 +78,15 @@ async function mainFile(path) {
   const r = await getRepo();
   try { return await gh(`/contents/${path}?ref=${encodeURIComponent(r.default_branch)}`, { accept: "application/vnd.github.raw+json" }); }
   catch (e) { if (e.status === 404) return null; throw e; }
+}
+async function listDir(path) {
+  const r = await getRepo();
+  try { return await gh(`/contents/${path}?ref=${encodeURIComponent(r.default_branch)}`); }
+  catch (e) { if (e.status === 404) return []; throw e; }
+}
+async function deleteFile(path, sha, message) {
+  const r = await getRepo();
+  await gh(`/contents/${path}`, { method: "DELETE", body: { message, sha, branch: r.default_branch } });
 }
 async function mediaHead() {
   try { return (await gh("/git/ref/heads/media")).object.sha; } catch (e) { if (e.status === 404) return null; throw e; }
@@ -176,6 +185,37 @@ async function loadRepoConfig() {
   try { RC.history = hist ? JSON.parse(hist) : []; } catch { RC.history = []; }
   store.set("rc", RC);
   renderThemes();
+}
+
+/* ───────────────────────── pending scripts (scheduled batch-write) ───────────────────────── */
+async function loadPendingScripts() {
+  if (!configured()) return;
+  const box = $("#pending-list"), section = $("#pending-scripts");
+  try {
+    const entries = await listDir("scripts/pending");
+    const files = Array.isArray(entries) ? entries.filter(e => e.type === "file" && e.name.endsWith(".json")) : [];
+    section.hidden = !files.length;
+    if (!files.length) { box.innerHTML = ""; return; }
+    const loaded = await Promise.all(files.map(async f => {
+      try { return { ...f, script: cleanScript(parseJSON(await mainFile(f.path))) }; }
+      catch { return { ...f, script: null }; }
+    }));
+    box.innerHTML = "";
+    for (const f of loaded) {
+      const el = document.createElement("div"); el.className = "card job"; el.style.cursor = "pointer";
+      const words = f.script ? wordCount(f.script.scenes) : 0;
+      el.innerHTML = `<div style="min-width:0;flex:1"><div class="t">${esc(f.script?.title || f.name)}</div>
+        <div class="small muted">${f.script ? words + " words" : "Couldn't read this file"}</div></div>
+        <button class="btn sm primary">Review</button>`;
+      $("button", el).onclick = () => {
+        if (!f.script) return toast("Couldn't parse " + f.name, true);
+        draft = { ...f.script, theme: f.script.topic, upload_youtube: S.autoYT, _pendingPath: f.path, _pendingSha: f.sha };
+        store.set("draft", draft); showDraft();
+        $("#draft").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      box.appendChild(el);
+    }
+  } catch (e) { /* no pending folder yet, or not configured — stay quiet */ }
 }
 
 /* ───────────────────────── theme chips ───────────────────────── */
@@ -300,6 +340,14 @@ function showDraft() {
     box.appendChild(el); requestAnimationFrame(fit);
   });
   $("#d-facts").innerHTML = draft.fact_check.length ? draft.fact_check.map(f => `<li>${esc(f)}</li>`).join("") : "<li>No claims listed — skim the script for anything that sounds off.</li>";
+  const ac = $("#d-autocheck"), check = draft._autoCheck || StudioCore.autoApprove(draft);
+  if (S.autoApprove) {
+    ac.hidden = false;
+    ac.innerHTML = check.ok
+      ? "✅ Passes the auto-approve checks."
+      : "⚠️ Auto-approve is on, but this one needs a look:<br>" + check.reasons.map(r => "· " + esc(r)).join("<br>");
+    ac.className = "note" + (check.ok ? "" : " err-note");
+  } else ac.hidden = true;
   updateStats();
 }
 function updateStats() { const w = wordCount(draft.scenes); $("#d-words").textContent = w; $("#d-secs").textContent = Math.round(w / 2.6 + 1); }
@@ -383,7 +431,15 @@ async function doWrite(themeText) {
     Object.assign(sc,creative());
     draft = { ...sc, map_location: sc.map_location || $("#map-location").value.trim(),
               theme: themeText, upload_youtube: S.autoYT };
-    store.set("draft", draft); showDraft(); st.hidden = true;
+    store.set("draft", draft);
+    const check = StudioCore.autoApprove(draft);
+    draft._autoCheck = check;
+    if (S.autoApprove && check.ok) {
+      st.hidden = true; btns.forEach(b => b.disabled = false);
+      try { await approveDraft(true); return; }
+      catch { showDraft(); $("#draft").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    }
+    showDraft(); st.hidden = true;
     $("#draft").scrollIntoView({ behavior: "smooth", block: "start" });
     btns.forEach(b => b.disabled = false);
   } catch (e) {
@@ -402,23 +458,34 @@ $("#btn-write").onclick = () => {
   doWrite(selectedThemeText());
 };
 $("#btn-rewrite").onclick = () => doWrite(draft?.theme || theme || "surprising science facts");
-$("#btn-approve").onclick = async () => {
-  saveDraft();
-  const sc = { ...draft, scenes: draft.scenes.filter(s => s.text.trim()).map(s => ({
-    ...s, text: s.text.trim(), visual: s.visual.trim() || draft.topic || draft.title,
+function cleanedForRender(d) {
+  const { _pendingPath, _pendingSha, _autoCheck, ...rest } = d;
+  const sc = { ...rest, scenes: d.scenes.filter(s => s.text.trim()).map(s => ({
+    ...s, text: s.text.trim(), visual: s.visual.trim() || d.topic || d.title,
     ...(s.visual_type ? { visual_type: s.visual_type } : {}), ...(s.diagram ? { diagram: s.diagram } : {})
   })) };
-  if (!sc.scenes.length) return toast("The script is empty.", true);
-  if (!sc.title.trim()) return toast("Give it a title first.", true);
-  const btn = $("#btn-approve"); btn.disabled = true; btn.textContent = "Starting…";
+  if (!sc.scenes.length) throw new Error("The script is empty.");
+  if (!sc.title.trim()) throw new Error("Give it a title first.");
+  return sc;
+}
+async function approveDraft(auto = false) {
+  saveDraft();
+  const sc = cleanedForRender(draft);
+  const btn = $("#btn-approve");
+  if (btn) { btn.disabled = true; btn.textContent = "Starting…"; }
+  const pendingPath = draft._pendingPath, pendingSha = draft._pendingSha;
   try {
     await startRender(sc, sc.upload_youtube);
     draft = null; store.del("draft"); showDraft();
-    toast("On it! Your video will be ready in about 4 minutes.");
+    toast(auto ? "Passed the auto-approve checks — on it! Ready in about 4 minutes."
+               : "On it! Your video will be ready in about 4 minutes.");
     window.scrollTo({ top: $("#list").offsetTop - 80, behavior: "smooth" });
-  } catch (e) { toast(e.message, true); }
-  finally { btn.disabled = false; btn.textContent = "Make my video →"; }
-};
+    if (pendingPath) deleteFile(pendingPath, pendingSha, "hub: reviewed and approved " + pendingPath)
+      .then(() => loadPendingScripts()).catch(() => {});
+  } catch (e) { toast(e.message, true); throw e; }
+  finally { if (btn) { btn.disabled = false; btn.textContent = "Make my video →"; } }
+}
+$("#btn-approve").onclick = () => approveDraft(false).catch(() => {});
 async function startRender(sc, uploadYT) {
   StudioCore.applyCast(sc);
   if(sc.cast_errors.length)throw new Error(sc.cast_errors.join(' '));
@@ -755,18 +822,20 @@ const dlg = $("#settings");
 function openSettings() {
   $("#s-owner").value = S.owner; $("#s-repo").value = S.repo; $("#s-token").value = S.token;
   $("#s-gemini").value = S.gemini; $("#s-model").value = S.model; $("#s-autoyt").checked = S.autoYT;
+  $("#s-autoapprove").checked = S.autoApprove;
   $("#s-result").hidden = true;
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
 }
 function readSettings() {
   return { owner: $("#s-owner").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/.*$/, ""),
            repo: $("#s-repo").value.trim().replace(/\.git$/, ""), token: $("#s-token").value.trim(),
-           gemini: $("#s-gemini").value.trim(), model: $("#s-model").value.trim() || DEFAULTS.model, autoYT: $("#s-autoyt").checked };
+           gemini: $("#s-gemini").value.trim(), model: $("#s-model").value.trim() || DEFAULTS.model, autoYT: $("#s-autoyt").checked,
+           autoApprove: $("#s-autoapprove").checked };
 }
 $("#btn-settings").onclick = openSettings;
 $("#btn-open-settings").onclick = openSettings;
 $("#s-close").onclick = () => dlg.close();
-$("#btn-refresh").onclick = () => refresh(true);
+$("#btn-refresh").onclick = () => { refresh(true); loadPendingScripts().catch(() => {}); };
 $("#s-save").onclick = async () => {
   S = readSettings(); store.set("settings", S); repoInfo = null; dlg.close();
   boot();
@@ -803,5 +872,6 @@ async function boot() {
   if (!configured()) { setConn(false); $("#empty").hidden = true; return; }
   refresh(true);
   repoConfigReady = loadRepoConfig().catch(() => {});
+  loadPendingScripts().catch(() => {});
 }
 boot();

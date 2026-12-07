@@ -16,6 +16,25 @@ for(const [k,id]of Object.entries(creativeFields)){$(id).value=preferences[k];$(
 $('#ai-enabled').checked=preferences.ai?.enabled===true;$('#ai-budget').value=preferences.ai?.budget||0;
 $('#ai-enabled').onchange=saveCreative;$('#ai-budget').onchange=saveCreative;$('#mode-note').textContent=modeNotes[preferences.production_mode];
 if(!store.get('creative'))store.set('creative',creative());
+function syncModePills(){const v=$('#production-mode').value;$$('.mode-pill').forEach(p=>p.classList.toggle('active',p.dataset.mode===v));}
+$$('.mode-pill').forEach(p=>p.onclick=()=>{if(p.dataset.mode===$('#production-mode').value)return;$('#production-mode').value=p.dataset.mode;$('#production-mode').dispatchEvent(new Event('change'));syncModePills();if(p.dataset.mode!=='stock')openMoreOptions(true);});
+syncModePills();
+function openMoreOptions(open){const d=$('#more-options');d.open=open;$('#btn-more-options').setAttribute('aria-expanded',String(open));$('#btn-more-options').classList.toggle('on',open);if(open)d.scrollIntoView({behavior:'smooth',block:'nearest'});}
+$('#btn-more-options').onclick=()=>openMoreOptions(!$('#more-options').open);
+// Enter writes the story; Shift+Enter keeps a new line.
+$('#custom-topic').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#btn-write').click();}});
+// Waveform button: dictate the idea where the browser supports speech recognition.
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,btn=$('#btn-voice');let rec=null;
+  btn.onclick=()=>{
+    if(!SR){toast('Voice input isn\u2019t available in this browser. Use your keyboard\u2019s mic key instead.');return;}
+    if(rec){rec.stop();return;}
+    rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;
+    const field=$('#custom-topic'),before=field.value.trim();
+    rec.onresult=e=>{const said=[...e.results].map(r=>r[0].transcript).join(' ');field.value=(before?before+' ':'')+said;};
+    rec.onerror=e=>{if(e.error!=='aborted')toast('Couldn\u2019t hear that \u2014 try again.',true);};
+    rec.onend=()=>{rec=null;btn.classList.remove('on');};
+    btn.classList.add('on');rec.start();
+  };})();
 function view(name){
   if(name==='settings'){openSettings();return;}
   $$('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
@@ -155,34 +174,60 @@ async function pollPlan(){
 $('#btn-plan').onclick=requestPlan;
 $('#back-script').onclick=()=>{$('#visual-review').hidden=true;$('#draft').hidden=false;showDraft();};
 $('#cancel-plan').onclick=async()=>{clearTimeout(planPoll);if(activePlanRun?.status!=='completed'&&activePlanRun?.id){try{await gh(`/actions/runs/${activePlanRun.id}/cancel`,{method:'POST'});}catch(e){toast(e.message,true);return;}}planId=null;store.del('plan');$('#plan-status').textContent='Search cancelled. Your current shots are saved.';$('#render-plan').disabled=false;};
+let activeShotKey=null;
 function renderShots(){
-  if(!draft)return;StudioCore.applyCast(draft);const grid=$('#shot-grid');revokeMedia(grid);grid.replaceChildren();
-  draft.scenes.forEach((scene,i)=>scene.visual_beats.forEach((b,j)=>{
-    const card=document.createElement('article');card.className='card shot';
-    card.innerHTML=`<div class="shot-preview"></div><div class="shot-head"><span>SHOT ${i+1}.${j+1}</span><span>${b.duration.toFixed(1)}s estimated</span></div><p>${esc(scene.text)}</p><div class="shot-source">${b.selected?esc([b.selected.title,b.selected.creator,b.selected.license].filter(Boolean).join(' · ')):'Automatic selection'}</div><p class="warning">${esc(b.warning||'')}</p><div class="row"><button class="btn sm replace">Replace</button><button class="btn sm upload">Upload</button><button class="btn sm lock" aria-pressed="${!!b.locked}">${b.locked?'✓ Locked':'Lock shot'}</button><button class="btn sm search">Search again</button></div><details><summary>Shot direction</summary><label class="f">Find footage</label><input class="query" type="text" value="${esc(b.visual)}" aria-label="Footage search"><div class="row"><div style="flex:1"><label class="f">Start at (seconds)</label><input class="trim" type="number" min="0" max="7200" value="${b.clip_start||0}" aria-label="Clip start time"></div><div style="flex:1"><label class="f">Speed</label><input class="speed" type="number" min="0.5" max="2" step="0.1" value="${b.speed||1}" aria-label="Playback speed"></div></div><label class="f">Horizontal subject position</label><input class="focal" type="range" min="0" max="1" step="0.01" value="${b.focal_point?.x??.5}" aria-label="Horizontal crop focal point"><label class="f">Vertical subject position</label><input class="focal-y" type="range" min="0" max="1" step="0.01" value="${b.focal_point?.y??.5}" aria-label="Vertical crop focal point"><label class="f">Motion treatment</label><select class="motion" aria-label="Motion treatment"><option value="auto">Automatic</option><option value="none">Natural footage</option><option value="zoom">Slow zoom</option><option value="punch">Punch in</option><option value="pan">Pan</option><option value="flicker">Light flicker</option><option value="fog">Mist treatment</option><option value="shake">Camera shake</option></select><label class="f">Sound cue from library</label><input class="sound" type="text" aria-label="Sound cue" value="${esc(b.sound_cue||'')}" placeholder="water, impact, horror drone…"><label class="f">Optional generated visual</label><select class="generate" aria-label="Generate image or video"><option value="">Use selected footage</option><option value="image">Generate illustration · allowance $0.02</option><option value="video">Animate reference · allowance from $0.35</option></select><label class="f">Generation direction</label><textarea class="ai-prompt" aria-label="Generation prompt">${esc(b.image_prompt||b.video_prompt||b.visual)}</textarea><label class="f">Reference image URL (for animation)</label><input class="reference" type="text" aria-label="Reference image URL" value="${esc(b.reference_url||'')}" placeholder="https://…/character.jpg"></details>`;
-    const preview=$('.shot-preview',card);if(b.cast_required)preview.textContent='Illustrated scene will be generated';else if(b.selected)preview.append(mediaElement(b.selected,true));else preview.textContent='Footage will appear here';
-    $('.shot-head + p',card).textContent=b.narration||scene.text;
-    const extra=document.createElement('div');extra.innerHTML='<label class="f">Transition</label><select class="transition" aria-label="Shot transition"><option value="">Clean cut</option><option value="fade">Soft fade</option><option value="blur">Brief blur</option></select><label class="f">Transparent foreground PNG (layered parallax)</label><input class="foreground" type="url" aria-label="Transparent foreground URL" placeholder="https://…/foreground.png"><label class="f">End reference image (optional)</label><input class="end-reference" type="url" aria-label="End reference image URL"><label class="f">Reference asset ID (from your library)</label><input class="reference-id" aria-label="Reference asset ID">';
-    $('details',card).append(extra);$('.motion',card).add(new Option('Layered parallax · needs foreground','parallax'));
-    for(const [selector,key]of [['.transition','transition'],['.foreground','foreground_url'],['.end-reference','end_image_url'],['.reference-id','reference_id']]){const input=$(selector,card);input.value=b[key]||'';input.onchange=()=>{b[key]=input.value;if(key==='reference_id'){delete b.auto_reference_id;delete b.reference_asset;delete b.reference_url;}store.set('draft',draft);updateEstimate();};}
-    if(/^https:\/\//i.test(b.selected?.page_url||'')){const link=document.createElement('a');link.href=b.selected.page_url;link.textContent='View source & license';link.target='_blank';link.rel='noopener';$('.shot-source',card).append(document.createElement('br'),link);}
-    $('.motion',card).value=b.motion||'auto';$('.generate',card).value=b.generate||'';
-    $('.generate',card).options[1].textContent=(b.reference_id||b.reference_url)?'Generate character scene · allowance $0.08':'Generate illustration · allowance $0.02';
-    const persist=()=>{store.set('draft',draft);updateEstimate();};
-    $('.replace',card).onclick=()=>showCandidates(b);$('.upload',card).onclick=()=>openAsset(null,b);
-    $('.lock',card).onclick=()=>{if(!b.selected){toast('Choose footage before locking.',true);return;}b.locked=!b.locked;persist();renderShots();};
-    $('.search',card).onclick=()=>{if(b.locked){toast('Unlock the shot to search again.');return;}delete b.selected;delete b.candidates;requestPlan();};
-    $('.query',card).onchange=e=>{b.visual=e.target.value;delete b.candidates;if(!b.locked)delete b.selected;persist();};
-    $('.trim',card).onchange=e=>{b.clip_start=StudioCore.clamp(e.target.value,0,0,7200);persist();};
-    $('.speed',card).onchange=e=>{b.speed=StudioCore.clamp(e.target.value,1,.5,2);persist();};
-    $('.focal',card).oninput=e=>{b.focal_point={...(b.focal_point||{}),x:Number(e.target.value)};preview.firstChild?.style&&(preview.firstChild.style.objectPosition=`${b.focal_point.x*100}% ${(b.focal_point.y??.5)*100}%`);persist();};
-    $('.focal-y',card).oninput=e=>{b.focal_point={...(b.focal_point||{}),y:Number(e.target.value)};persist();};
-    $('.motion',card).onchange=e=>{b.motion=e.target.value;persist();};$('.sound',card).onchange=e=>{b.sound_cue=e.target.value.trim();persist();};
-    $('.generate',card).onchange=e=>{delete b.auto_generate;b.generate=e.target.value;persist();};$('.ai-prompt',card).onchange=e=>{b.image_prompt=e.target.value;b.video_prompt=e.target.value;persist();};$('.reference',card).onchange=e=>{b.reference_url=e.target.value.trim();delete b.auto_reference_id;delete b.reference_id;delete b.reference_asset;persist();};
-    $('.generate',card).addEventListener('change',()=>{if(b.generate && b.locked){b.locked=false;store.set('draft',draft);toast('Shot unlocked so your generated visual can replace it.');renderShots();}});
-    if(window.addCastShotControls)window.addCastShotControls(card,b,scene);
-    grid.append(card);
-  }));updateEstimate();
+  if(!draft)return;StudioCore.applyCast(draft);
+  const slot=$('#shot-canvas-slot');revokeMedia(slot);
+  const film=$('#shot-grid');revokeMedia(film);film.replaceChildren();
+  const all=[];draft.scenes.forEach((scene,i)=>scene.visual_beats.forEach((b,j)=>all.push({scene,b,i,j})));
+  if(!all.length){slot.replaceChildren();updateEstimate();return;}
+  if(!activeShotKey||!all.some(x=>`${x.i}-${x.j}`===activeShotKey))activeShotKey=`${all[0].i}-${all[0].j}`;
+  all.forEach(({scene,b,i,j})=>{
+    const key=`${i}-${j}`;
+    const tile=document.createElement('button');tile.type='button';tile.className='filmtile'+(key===activeShotKey?' active':'');tile.setAttribute('role','listitem');tile.setAttribute('aria-current',key===activeShotKey?'true':'false');tile.setAttribute('aria-label',`Shot ${i+1}.${j+1}${b.locked?' · locked':''}`);
+    const thumb=document.createElement('div');thumb.className='filmtile-media';
+    if(b.cast_required)thumb.textContent='✨';else if(b.selected)thumb.append(mediaElement(b.selected));else thumb.textContent=`${i+1}.${j+1}`;
+    tile.append(thumb);
+    const num=document.createElement('span');num.className='num';num.textContent=`${i+1}.${j+1}`;tile.append(num);
+    if(b.locked){const lock=document.createElement('span');lock.className='filmtile-lock';lock.innerHTML=shotIcons.lockClosed;tile.append(lock);}
+    tile.onclick=()=>{activeShotKey=key;renderShots();$('#shot-canvas')?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});};
+    film.append(tile);
+  });
+  const active=all.find(x=>`${x.i}-${x.j}`===activeShotKey);
+  slot.replaceChildren(shotCard(active.scene,active.b,active.i,active.j,all.length));
+  updateEstimate();
+}
+const shotIcons={
+  replace:'<svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a6 6 0 0 1 10.2-4.2L15 6.5"/><path d="M15 2.5V6.5H11"/><path d="M17 11a6 6 0 0 1-10.2 4.2L5 13.5"/><path d="M5 17.5V13.5H9"/></svg>',
+  upload:'<svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V4"/><path d="M6 8l4-4 4 4"/><path d="M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
+  lockClosed:'<svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9"/></svg>',
+  lockOpen:'<svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M6.5 9V6.5a3.5 3.5 0 0 1 6.8-1"/></svg>',
+  search:'<svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="5.5"/><path d="M17 17l-4-4"/></svg>'
+};
+function shotCard(scene,b,i,j,total){
+  const card=document.createElement('article');card.className='card shot';
+  card.innerHTML=`<div class="shot-preview" id="shot-canvas"><span class="shot-badge">Shot ${i+1}.${j+1} of ${total} · ${b.duration.toFixed(1)}s</span></div><p class="shot-text">${esc(b.narration||scene.text)}</p><div class="shot-source">${b.selected?esc([b.selected.title,b.selected.creator,b.selected.license].filter(Boolean).join(' · ')):'Automatic selection'}</div><p class="warning">${esc(b.warning||'')}</p><div class="shot-toolbar"><button class="iconbtn lg replace" type="button" title="Replace shot" aria-label="Replace shot">${shotIcons.replace}</button><button class="iconbtn lg upload" type="button" title="Upload media" aria-label="Upload media">${shotIcons.upload}</button><button class="iconbtn lg lock" type="button" aria-pressed="${!!b.locked}" title="${b.locked?'Locked — tap to unlock':'Lock shot'}" aria-label="Lock shot">${b.locked?shotIcons.lockClosed:shotIcons.lockOpen}</button><button class="iconbtn lg search" type="button" title="Search again" aria-label="Search again">${shotIcons.search}</button></div><details><summary>Shot direction</summary><label class="f">Find footage</label><input class="query" type="text" value="${esc(b.visual)}" aria-label="Footage search"><div class="row"><div style="flex:1"><label class="f">Start at (seconds)</label><input class="trim" type="number" min="0" max="7200" value="${b.clip_start||0}" aria-label="Clip start time"></div><div style="flex:1"><label class="f">Speed</label><input class="speed" type="number" min="0.5" max="2" step="0.1" value="${b.speed||1}" aria-label="Playback speed"></div></div><label class="f">Horizontal subject position</label><input class="focal" type="range" min="0" max="1" step="0.01" value="${b.focal_point?.x??.5}" aria-label="Horizontal crop focal point"><label class="f">Vertical subject position</label><input class="focal-y" type="range" min="0" max="1" step="0.01" value="${b.focal_point?.y??.5}" aria-label="Vertical crop focal point"><label class="f">Motion treatment</label><select class="motion" aria-label="Motion treatment"><option value="auto">Automatic</option><option value="none">Natural footage</option><option value="zoom">Slow zoom</option><option value="punch">Punch in</option><option value="pan">Pan</option><option value="flicker">Light flicker</option><option value="fog">Mist treatment</option><option value="shake">Camera shake</option></select><label class="f">Sound cue from library</label><input class="sound" type="text" aria-label="Sound cue" value="${esc(b.sound_cue||'')}" placeholder="water, impact, horror drone…"><label class="f">Optional generated visual</label><select class="generate" aria-label="Generate image or video"><option value="">Use selected footage</option><option value="image">Generate illustration · allowance $0.02</option><option value="video">Animate reference · allowance from $0.35</option></select><label class="f">Generation direction</label><textarea class="ai-prompt" aria-label="Generation prompt">${esc(b.image_prompt||b.video_prompt||b.visual)}</textarea><label class="f">Reference image URL (for animation)</label><input class="reference" type="text" aria-label="Reference image URL" value="${esc(b.reference_url||'')}" placeholder="https://…/character.jpg"></details>`;
+  const preview=$('.shot-preview',card);if(b.cast_required)preview.append(Object.assign(document.createElement('div'),{className:'shot-empty',textContent:'Illustrated scene will be generated'}));else if(b.selected)preview.append(mediaElement(b.selected,true));else preview.append(Object.assign(document.createElement('div'),{className:'shot-empty',textContent:'Footage will appear here'}));
+  const extra=document.createElement('div');extra.innerHTML='<label class="f">Transition</label><select class="transition" aria-label="Shot transition"><option value="">Clean cut</option><option value="fade">Soft fade</option><option value="blur">Brief blur</option></select><label class="f">Transparent foreground PNG (layered parallax)</label><input class="foreground" type="url" aria-label="Transparent foreground URL" placeholder="https://…/foreground.png"><label class="f">End reference image (optional)</label><input class="end-reference" type="url" aria-label="End reference image URL"><label class="f">Reference asset ID (from your library)</label><input class="reference-id" aria-label="Reference asset ID">';
+  $('details',card).append(extra);$('.motion',card).add(new Option('Layered parallax · needs foreground','parallax'));
+  for(const [selector,key]of [['.transition','transition'],['.foreground','foreground_url'],['.end-reference','end_image_url'],['.reference-id','reference_id']]){const input=$(selector,card);input.value=b[key]||'';input.onchange=()=>{b[key]=input.value;if(key==='reference_id'){delete b.auto_reference_id;delete b.reference_asset;delete b.reference_url;}store.set('draft',draft);updateEstimate();};}
+  if(/^https:\/\//i.test(b.selected?.page_url||'')){const link=document.createElement('a');link.href=b.selected.page_url;link.textContent='View source & license';link.target='_blank';link.rel='noopener';$('.shot-source',card).append(document.createElement('br'),link);}
+  $('.motion',card).value=b.motion||'auto';$('.generate',card).value=b.generate||'';
+  $('.generate',card).options[1].textContent=(b.reference_id||b.reference_url)?'Generate character scene · allowance $0.08':'Generate illustration · allowance $0.02';
+  const persist=()=>{store.set('draft',draft);updateEstimate();};
+  $('.replace',card).onclick=()=>showCandidates(b);$('.upload',card).onclick=()=>openAsset(null,b);
+  $('.lock',card).onclick=()=>{if(!b.selected){toast('Choose footage before locking.',true);return;}b.locked=!b.locked;persist();renderShots();};
+  $('.search',card).onclick=()=>{if(b.locked){toast('Unlock the shot to search again.');return;}delete b.selected;delete b.candidates;requestPlan();};
+  $('.query',card).onchange=e=>{b.visual=e.target.value;delete b.candidates;if(!b.locked)delete b.selected;persist();};
+  $('.trim',card).onchange=e=>{b.clip_start=StudioCore.clamp(e.target.value,0,0,7200);persist();};
+  $('.speed',card).onchange=e=>{b.speed=StudioCore.clamp(e.target.value,1,.5,2);persist();};
+  $('.focal',card).oninput=e=>{b.focal_point={...(b.focal_point||{}),x:Number(e.target.value)};preview.querySelector('img,video')?.style&&(preview.querySelector('img,video').style.objectPosition=`${b.focal_point.x*100}% ${(b.focal_point.y??.5)*100}%`);persist();};
+  $('.focal-y',card).oninput=e=>{b.focal_point={...(b.focal_point||{}),y:Number(e.target.value)};persist();};
+  $('.motion',card).onchange=e=>{b.motion=e.target.value;persist();};$('.sound',card).onchange=e=>{b.sound_cue=e.target.value.trim();persist();};
+  $('.generate',card).onchange=e=>{delete b.auto_generate;b.generate=e.target.value;persist();};$('.ai-prompt',card).onchange=e=>{b.image_prompt=e.target.value;b.video_prompt=e.target.value;persist();};$('.reference',card).onchange=e=>{b.reference_url=e.target.value.trim();delete b.auto_reference_id;delete b.reference_id;delete b.reference_asset;persist();};
+  $('.generate',card).addEventListener('change',()=>{if(b.generate && b.locked){b.locked=false;store.set('draft',draft);toast('Shot unlocked so your generated visual can replace it.');renderShots();}});
+  if(window.addCastShotControls)window.addCastShotControls(card,b,scene);
+  return card;
 }
 function updateEstimate(){if(!draft)return;const cost=StudioCore.estimate(draft);$('#render-estimate').textContent=draft.ai?.enabled?`Generation allowance: $${cost.toFixed(2)} · Your cap: $${Number(draft.ai.budget||0).toFixed(2)}`:draft.scenes.some(s=>s.visual_beats?.some(b=>b.cast_required))?`Character story · Enable paid visuals · Allowance $${cost.toFixed(2)}`:'Free footage · Paid generation is off';}
 async function showCandidates(beat){
@@ -201,8 +246,10 @@ const savedPlan=store.get('plan');if(savedPlan?.id&&draft){planId=savedPlan.id;$
 const sourceOptions=document.createElement('fieldset');sourceOptions.innerHTML='<legend>Automatic footage sources</legend><label class="check"><input type="checkbox" value="pexels" checked> Pexels</label><label class="check"><input type="checkbox" value="pixabay" checked> Pixabay</label><label class="check"><input type="checkbox" value="commons" checked> Wikimedia Commons</label>';
 $('#creative-defaults').append(sourceOptions);
 for(const input of $$('input',sourceOptions)){input.checked=!(store.get('creative',{}).disabled_sources||[]).includes(input.value);input.onchange=()=>{const disabled=$$('input',sourceOptions).filter(x=>!x.checked).map(x=>x.value);const saved=store.get('creative',{});saved.disabled_sources=disabled;store.set('creative',saved);if(draft){draft.disabled_sources=disabled;store.set('draft',draft);}};}
-const defaultsButton=document.createElement('button');defaultsButton.className='btn';defaultsButton.textContent='Edit creator defaults';defaultsButton.onclick=()=>{$('#settings').close();view('studio');$('#creative-defaults').open=true;$('#creative-defaults').scrollIntoView({behavior:'smooth'});};$('#settings .card').append(defaultsButton);
+const defaultsButton=document.createElement('button');defaultsButton.className='btn';defaultsButton.textContent='Edit creator defaults';defaultsButton.onclick=()=>{$('#settings').close();view('studio');openMoreOptions(true);$('#creative-defaults').open=true;$('#creative-defaults').scrollIntoView({behavior:'smooth'});};$('#settings .card').append(defaultsButton);
 $('#v-cancel').onclick=async()=>{
   const j=currentJob();if(!j||!confirm('Cancel this production? Work already submitted to an AI provider may still be billable.'))return;
   try{await ensureMedia();await commitMedia({[`cancelled/${j.id}.json`]:JSON.stringify({id:j.id,at:new Date().toISOString()})},'hub: cancel production');toast('Cancellation requested. The current local editing step may finish first.');}catch(e){toast(e.message,true);}
 };
+// Header turns frosted once content scrolls under it, so the status-bar area is never see-through text.
+(()=>{const h=$('header.top');const on=()=>h.classList.toggle('scrolled',window.scrollY>4);window.addEventListener('scroll',on,{passive:true});on();})();

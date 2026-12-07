@@ -4,55 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shorts Hub</title>
-<meta name="theme-color" content="#0d0e12">
+<meta name="theme-color" content="#8a7fc0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Shorts Hub">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles/base.css">
-<link rel="stylesheet" href="styles/studio.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="styles/base.css?v=glass-3">
+<link rel="stylesheet" href="styles/studio.css?v=glass-3">
 </head>
 <body>
 <nav class="rail" aria-label="Main navigation">
-  <div class="brand"><span>▶</span> shorts hub</div>
-  <button class="nav-btn active" data-view="studio">＋ Create a video</button>
-  <button class="nav-btn" data-view="videos">▤ Your videos</button>
-  <button class="nav-btn" data-view="library">▧ Media library</button>
-  <button class="nav-btn" data-view="settings">⚙ Settings</button>
+  <div class="brand"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.5 6.2v11.6c0 .8.9 1.3 1.6.9l9.2-5.8c.6-.4.6-1.4 0-1.8l-9.2-5.8c-.7-.4-1.6.1-1.6.9z" fill="#fff"/></svg></i><span>Shorts Hub</span></div>
+  <button class="nav-btn active" data-view="studio" aria-label="Create a video"><span class="nav-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></span><span class="nav-lbl">Create a video</span></button>
+  <button class="nav-btn" data-view="videos" aria-label="Your videos"><span class="nav-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M10 8.8v6.4l5.2-3.2z"/></svg></span><span class="nav-lbl">Your videos</span></button>
+  <button class="nav-btn" data-view="library" aria-label="Media library"><span class="nav-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="4"/><circle cx="9" cy="10" r="1.7"/><path d="M20.5 15.5l-4.5-4.5-8 8"/></svg></span><span class="nav-lbl">Media library</span></button>
+  <button class="nav-btn nav-settings" data-view="settings" aria-label="Settings"><span class="nav-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="nav-lbl">Settings</span></button>
   <div class="rail-foot"><b>Your ideas. Ready to watch.</b><br>One workspace for every short.</div>
 </nav>
 <div class="wrap">
   <header class="top">
-    <div class="logo"><i>▶</i> Shorts Hub</div>
+    <div class="logo"><i><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.5 6.2v11.6c0 .8.9 1.3 1.6.9l9.2-5.8c.6-.4.6-1.4 0-1.8l-9.2-5.8c-.7-.4-1.6.1-1.6.9z" fill="#fff"/></svg></i><span>Shorts Hub</span></div>
     <div class="spacer"></div>
-    <span class="dot" id="conn-dot" title="Connection"></span>
-    <button class="iconbtn" id="btn-refresh" aria-label="Refresh" title="Refresh">⟳</button>
-    <button class="iconbtn" id="btn-settings" aria-label="Settings" title="Settings">⚙</button>
+    <button class="iconbtn sq" id="btn-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v5h-5"/><path d="M4 19v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2.2L20 10M4 14l2.5 3.2A7 7 0 0 0 18.5 15"/></svg><span class="dot" id="conn-dot" title="Connection"></span></button>
+    <button class="iconbtn sq" id="btn-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </header>
-  <section class="hero" id="studio-hero">
-    <div class="eyebrow">THE CREATOR STUDIO</div>
-    <h1>A little idea.<br>A great next video.</h1>
-    <p>Bring the story. We'll find the shots, shape the edit, and put it all together.</p>
-    <div class="flow" aria-label="Creation steps"><span class="current"><i>1</i> Idea</span><span><i>2</i> Story &amp; shots</span><span><i>3</i> Ready to share</span></div>
-  </section>
 
-  <section id="setup-banner" class="card banner" hidden>
-    <b>Connect your pipeline</b>
-    <p class="small muted" style="margin:6px 0 12px">Connect your GitHub pipeline to search and render. Gemini is optional—finished scripts import directly. Setup instructions are in <b>CLOUD_SETUP.md</b>.</p>
-    <button class="btn primary" id="btn-open-settings">Open settings</button>
+  <section class="hero" id="studio-hero">
+    <h1>What would you like<br>to create today?</h1>
   </section>
 
   <section id="create">
-    <h2>New video</h2>
-    <div class="card">
-      <div class="chips" id="theme-chips" role="group" aria-label="Theme"></div>
-      <label class="sr-only" for="custom-topic">What is your video about?</label>
-      <input type="text" id="custom-topic" placeholder="What's the story you want to tell?" autocomplete="off">
-      <div class="studio-options" style="margin-top:18px">
-        <div><label class="f" for="production-mode">Production style</label><select id="production-mode"><option value="stock">Automatic Stock</option><option value="illustrated">Illustrated Story</option><option value="character">AI Character Story</option></select></div>
-        <div style="flex:1 1 150px">
+    <div class="mode-toggle" id="mode-toggle" role="tablist" aria-label="Production style">
+      <button type="button" class="mode-pill active" data-mode="stock">Stock footage</button>
+      <button type="button" class="mode-pill" data-mode="illustrated">Illustrated</button>
+      <button type="button" class="mode-pill" data-mode="character">AI Character</button>
+    </div>
+    <select id="production-mode" class="sr-only" tabindex="-1" aria-hidden="true"><option value="stock">Automatic Stock</option><option value="illustrated">Illustrated Story</option><option value="character">AI Character Story</option></select>
+
+    <div class="composer-card">
+      <label class="sr-only" for="custom-topic">Describe your video idea</label>
+      <textarea id="custom-topic" rows="3" placeholder="Describe your video idea…" autocomplete="off"></textarea>
+      <div class="composer-actions">
+        <button type="button" class="cbtn" id="btn-more-options" aria-label="More options" title="More options" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" class="cbtn" id="btn-voice" aria-label="Speak your idea" title="Speak your idea"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
+        <div class="spacer"></div>
+        <button type="button" class="gen-btn" id="btn-write" aria-label="Generate"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>Generate</span></button>
+      </div>
+    </div>
+    <p class="small muted" id="write-status" hidden></p>
+
+    <details id="more-options" class="options-panel">
+      <summary class="sr-only">More options</summary>
+      <p class="mode-note" id="mode-note">Real footage, a clear story, and a clean edit. Free sources by default.</p>
+      <div class="studio-options">
+        <div>
           <label class="f" for="video-length">Video length</label>
           <select id="video-length">
             <option value="45">About 45 seconds</option>
@@ -65,7 +75,6 @@
           <input type="text" id="map-location" placeholder="e.g. Chrysler Building, New York" autocomplete="off">
         </div>
       </div>
-      <p class="mode-note" id="mode-note">Real footage, a clear story, and a clean edit. Free sources by default.</p>
       <details id="creative-defaults"><summary>Creative settings</summary>
         <div class="studio-options">
           <div><label class="f" for="studio-voice">Narrator</label><select id="studio-voice"><option value="en-US-AndrewNeural">Andrew · warm</option><option value="en-US-BrianNeural">Brian · grounded</option><option value="en-US-ChristopherNeural">Christopher · clear</option></select></div>
@@ -77,9 +86,6 @@
         <label class="f" for="ai-budget">Maximum generation spend for this video (USD)</label><input id="ai-budget" type="number" min="0" max="25" step="0.25" value="0">
         <p class="small muted">Optional. Requires a fal connection in your pipeline. You review the allowance before rendering. Uploaded artwork works without it.</p>
       </details>
-      <div style="height:12px"></div>
-      <button class="btn primary big" id="btn-write">Create my story →</button>
-      <p class="small muted" id="write-status" style="margin:10px 2px 0" hidden></p>
       <details id="manual-ai">
         <summary>Import a finished script — no Gemini</summary>
         <p class="small muted" style="margin:8px 2px">Already have finished JSON from Codex, ChatGPT, or Claude? Paste it below and import it directly.</p>
@@ -93,13 +99,28 @@
         <button class="btn primary big" id="btn-import-ai" style="margin-top:10px">Import into Review Script</button>
         <p class="small muted" id="manual-ai-status" style="margin:8px 2px 0" hidden></p>
       </details>
-    </div>
+    </details>
+
+    <div class="chips" id="theme-chips" role="group" aria-label="Theme"></div>
+  </section>
+
+  <section id="setup-banner" class="card banner" hidden>
+    <b>Connect your pipeline</b>
+    <p class="small muted" style="margin:6px 0 12px">Connect your GitHub pipeline to search and render. Gemini is optional—finished scripts import directly. Setup instructions are in <b>CLOUD_SETUP.md</b>.</p>
+    <button class="btn primary" id="btn-open-settings">Open settings</button>
+  </section>
+
+  <section id="pending-scripts" hidden>
+    <h2>Pending scripts</h2>
+    <p class="small muted" style="margin:-6px 2px 10px">Written by the scheduled batch run — these didn't clear the automatic checks, so they're waiting on you.</p>
+    <div class="list" id="pending-list"></div>
   </section>
 
   <section id="draft" hidden>
     <h2>Review script</h2>
     <div class="card">
       <div class="stats"><span><b id="d-words">0</b> words</span><span>≈ <b id="d-secs">0</b>s</span><span id="d-theme"></span></div>
+      <p class="note" id="d-autocheck" hidden></p>
       <label class="f" for="d-title">Title</label>
       <input type="text" id="d-title" maxlength="100">
       <label class="f" for="d-hook">On-screen hook (first 3 seconds)</label>
@@ -129,10 +150,13 @@
     </div>
   </section>
   <section id="visual-review" hidden>
-    <div class="review-toolbar"><div><h2>Your visual story</h2><p>Every shot is editable. Lock the ones you love.</p></div><button class="btn sm" id="back-script">Edit script</button></div>
+    <div class="review-toolbar"><div><h2>Storyboard</h2><p>Tap a shot below to edit it. Lock the ones you love.</p></div><button class="btn sm" id="back-script">Edit script</button></div>
     <div id="plan-status" class="screen-status" role="status" aria-live="polite" hidden></div>
-    <div id="shot-grid" class="shots"></div>
-    <div class="production-bar"><span class="budget" id="render-estimate">Free footage · $0 generation</span><button class="btn" id="cancel-plan">Cancel search</button><button class="btn primary" id="render-plan">Render this video →</button></div>
+    <div class="storyboard">
+      <div class="storyboard-main" id="shot-canvas-slot"></div>
+      <div id="shot-grid" class="filmstrip" role="list" aria-label="All shots"></div>
+    </div>
+    <div class="production-bar"><span class="budget" id="render-estimate">Free footage · $0 generation</span><button class="btn" id="cancel-plan">Cancel search</button><button class="btn primary round" id="render-plan">Render this video →</button></div>
   </section>
   <section id="library-screen" hidden>
     <div class="library-header"><div><div class="eyebrow">YOUR REUSABLE COLLECTION</div><h1>Good footage. On repeat.</h1></div><button class="btn primary" id="add-asset">＋ Add media</button></div>
@@ -142,9 +166,9 @@
   </section>
 
   <section id="videos-screen">
-    <h2>Your videos</h2>
+    <h2 class="videos-h">Your videos</h2>
     <div class="list" id="list"></div>
-    <div class="empty card" id="empty" hidden>No videos yet. Write a script above — your first one takes about 4 minutes.</div>
+    <div class="empty card" id="empty" hidden>No videos yet. Describe an idea above and tap Generate — your first one takes about 4 minutes.</div>
   </section>
 </div>
 <dialog id="asset-dialog"><form method="dialog" class="card" id="asset-form">
@@ -255,6 +279,8 @@
     <label class="f" for="s-model">Gemini model</label>
     <input type="text" id="s-model" autocomplete="off" autocapitalize="off" spellcheck="false">
     <label class="check"><input type="checkbox" id="s-autoyt"> Tick “Upload to YouTube” by default</label>
+    <label class="check"><input type="checkbox" id="s-autoapprove"> Auto-approve scripts that pass structural checks</label>
+    <p class="small muted" style="margin:0 2px 4px">Mechanical checks only — word count, hook length, every scene has narration and a visual. Never judges whether a script is actually good, so still skim anything flagged for review.</p>
     <div class="row" style="margin-top:14px">
       <button class="btn" id="s-test">Test connection</button>
       <button class="btn primary" id="s-save">Save</button>
@@ -265,9 +291,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/studio-core.js?v=cast-2"></script>
-<script src="js/app.js?v=cast-2"></script>
-<script src="js/studio.js?v=cast-2"></script>
-<script src="js/cast.js?v=cast-2"></script>
+<script src="js/studio-core.js?v=glass-3"></script>
+<script src="js/app.js?v=glass-3"></script>
+<script src="js/studio.js?v=glass-3"></script>
+<script src="js/cast.js?v=glass-3"></script>
 </body>
 </html>

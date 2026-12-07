@@ -71,6 +71,32 @@
     }return script;
   }
   function castPrompt(config){return config?.cast?.length?'\nSelected cast: '+JSON.stringify(config.cast)+'. For every visual beat set cast_ids to the array of character IDs visible in that shot; use [] for scenery or objects only. Describe their action and environment in image_prompt. Use separate shots for different characters unless a combined reference is available. Preserve character appearance. Default viewpoint character: '+(config.cast_default_id||'none')+'.':'';}
-  const api={beats,estimate,compact,parse,state,clamp,applyCast,castPrompt};root.StudioCore=api;
+  // Mechanical, structural gate only — never a judgment call on whether the script is GOOD.
+  // Mirrored (duplicated on purpose, keep thresholds in sync) by cloud/auto_review.py for the
+  // scheduled batch-write workflow, since that step runs in Python, not the browser.
+  function autoApprove(script,opts={}){
+    const minW=opts.minW||70,maxW=opts.maxW||220,minScenes=opts.minScenes||3,maxScenes=opts.maxScenes||14,maxHookWords=opts.maxHookWords||6;
+    const reasons=[];
+    const scenes=Array.isArray(script.scenes)?script.scenes:[];
+    const words=scenes.reduce((n,s)=>n+(String(s.text||'').trim()?String(s.text).trim().split(/\s+/).length:0),0);
+    if(!scenes.length)reasons.push('No scenes.');
+    if(scenes.length&&scenes.length<minScenes)reasons.push(`Only ${scenes.length} scene${scenes.length===1?'':'s'} — usually wants at least ${minScenes}.`);
+    if(scenes.length>maxScenes)reasons.push(`${scenes.length} scenes is more than the usual ${maxScenes} max.`);
+    if(words<minW)reasons.push(`${words} words is short of the ${minW}-${maxW} target range.`);
+    if(words>maxW)reasons.push(`${words} words runs over the ${minW}-${maxW} target range.`);
+    if(!String(script.title||'').trim())reasons.push('Missing title.');
+    if(!String(script.hook||'').trim())reasons.push('Missing on-screen hook.');
+    else if(String(script.hook).trim().split(/\s+/).length>maxHookWords)reasons.push(`On-screen hook is longer than ${maxHookWords} words.`);
+    scenes.forEach((s,i)=>{
+      if(!String(s.text||'').trim())reasons.push(`Scene ${i+1} has no narration.`);
+      if(!String(s.visual||'').trim())reasons.push(`Scene ${i+1} has no visual search query.`);
+    });
+    if(!Array.isArray(script.hashtags)||!script.hashtags.length)reasons.push('No hashtags.');
+    const blob=JSON.stringify([script.title,script.hook,...scenes.map(s=>s.text)]).toLowerCase();
+    for(const bad of['{theme}','{{','undefined','[object object]','todo:','lorem ipsum'])
+      if(blob.includes(bad))reasons.push(`A template artifact ("${bad}") slipped into the text.`);
+    return{ok:reasons.length===0,reasons};
+  }
+  const api={beats,estimate,compact,parse,state,clamp,applyCast,castPrompt,autoApprove};root.StudioCore=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

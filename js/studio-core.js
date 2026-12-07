@@ -43,6 +43,7 @@
   function state(status,hasVideo,run){
     if(status?.youtube||hasVideo||status?.status==='done')return 'done';
     if(['failed','cancelled'].includes(status?.status))return 'failed';
+    if(status?.status==='review')return 'review';
     if(run?.status==='completed'&&run.conclusion!=='success')return 'failed';
     if(status?.status)return 'rendering';return null;
   }

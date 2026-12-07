@@ -24,3 +24,6 @@ const goodScript={title:'A fine title',hook:'BOLD HOOK',hashtags:['#a','#b'],
 {const longHook=core.autoApprove({...goodScript,hook:'This hook has way more than six words in it'});
  assert.equal(longHook.ok,false);assert(longHook.reasons.some(x=>/hook/i.test(x)));}
 console.log('PASS: imports, metadata, planning, cost estimate, state reconciliation, auto-approve gate');
+assert.equal(core.state({status:'review'},false,null),'review');
+assert.equal(core.state({status:'writing'},false,null),'rendering');
+console.log('PASS: review + writing job states');

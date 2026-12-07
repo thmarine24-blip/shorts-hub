@@ -233,8 +233,13 @@ function renderThemes() {
   for (const t of all) {
     const b = document.createElement("button");
     b.className = "chip"; b.type = "button"; b.textContent = t || "🎲 Surprise me";
-    b.setAttribute("aria-pressed", String(t === theme));
-    b.onclick = () => { theme = t; store.set("theme", t); $("#custom-topic").value = ""; renderThemes(); };
+    b.setAttribute("aria-pressed", String(!t));
+    // Chips are idea starters: they write into the box, which is the one thing Generate reads.
+    b.onclick = () => {
+      const pick = t || (RC.themes.length ? RC.themes[Math.floor(Math.random() * RC.themes.length)] : "a surprising oilfield fact");
+      const box = $("#custom-topic"); box.value = t ? `A video about ${pick}` : `Surprise me: ${pick}`;
+      box.focus(); box.dispatchEvent(new Event("input"));
+    };
     box.appendChild(b);
   }
 }
@@ -474,10 +479,45 @@ async function doWrite(themeText) {
     }
   }
 }
-$("#btn-write").onclick = () => {
-  if (!configured() || !S.gemini) return openSettings();
-  doWrite(selectedThemeText());
-};
+/* ───────────────────────── one box → one video ───────────────────────── */
+// Generate sends what's in the box to GitHub. The server writes the script (trying several
+// free AI writers in turn), finds footage and renders — the phone only starts it and watches.
+function promptLabel(text) {
+  const link = /https?:\/\/[^\s]+/.exec(text);
+  if (link && text.length < 400) { try { return "News: " + new URL(link[0]).hostname.replace(/^www\./, ""); } catch {} }
+  if (text.length >= 600) return "News: " + text.slice(0, 50).replace(/\s+/g, " ").trim() + "…";
+  return text.replace(/^(a video about|surprise me:)\s*/i, "").replace(/\s+/g, " ").slice(0, 70);
+}
+async function generateVideo(text) {
+  if (!configured()) return openSettings();
+  let idea = (text ?? $("#custom-topic").value).trim();
+  if (!idea) idea = RC.themes.length ? RC.themes[Math.floor(Math.random() * RC.themes.length)] : "a surprising oilfield fact";
+  const btn = $("#btn-write"), st = $("#write-status");
+  btn.disabled = true; st.hidden = false; st.innerHTML = '<span class="spinner"></span> Starting your video…';
+  try {
+    const c = typeof creative === "function" ? creative() : {};
+    const options = { voice: c.voice, caption_preset: c.caption_preset, music_mood: c.music_mood,
+                      production_mode: c.production_mode, style_reference: c.style_reference, disabled_sources: c.disabled_sources };
+    const label = promptLabel(idea) || "New video";
+    const d = new Date().toISOString().replace(/[-:]/g, "");
+    const id = `${d.slice(0, 8)}-${d.slice(9, 15)}-${slugify(label) || "video"}`;
+    await dispatch("render.yml", { job_id: id, title: label.slice(0, 80), script_b64: "", prompt: idea.slice(0, 20000),
+                                   seconds: String(Number($("#video-length").value) || 60),
+                                   look: store.get("look", "auto"), options: JSON.stringify(options),
+                                   upload_youtube: S.autoYT ? "true" : "false" });
+    const pending = store.get("pending", []);
+    pending.push({ id, kind: "render", title: label, at: Date.now() });
+    store.set("pending", pending);
+    if (text === undefined) $("#custom-topic").value = "";
+    st.hidden = true;
+    toast("Started — your video will show up below in about 4–6 minutes.");
+    await refresh(true);
+    $("#videos-screen").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    st.innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  } finally { btn.disabled = false; }
+}
+$("#btn-write").onclick = () => generateVideo();
 $("#btn-rewrite").onclick = () => doWrite(draft?.theme || theme || "surprising science facts");
 function cleanedForRender(d) {
   const { _pendingPath, _pendingSha, _autoCheck, source_text, grounding, ...rest } = d;
@@ -660,6 +700,7 @@ function renderList() {
     const st = j.st || {};
     let pill = "";
     if (j.state === "done") pill = `<span class="pill ok">Ready${st.seconds ? " · " + Math.round(st.seconds) + "s" : ""}</span>`;
+    else if (j.state === "review") pill = `<span class="pill bad">Check figures</span>`;
     else if (j.state === "failed") pill = `<span class="pill bad">Failed</span>`;
     else if (j.state === "starting") pill = `<span class="pill run"><span class="spinner" style="width:12px;height:12px"></span> Starting…</span>`;
     else pill = `<span class="pill run"><span class="spinner" style="width:12px;height:12px"></span> Making video <span class="elapsed"></span></span>`;
@@ -668,13 +709,15 @@ function renderList() {
     if (j.ytBusy) badges.push(`<span class="badge yt">Uploading…</span>`);
     if (st.posted?.youtube) badges.push(`<span class="badge yt">✓ Posted YT</span>`);
     if (st.posted?.tiktok) badges.push(`<span class="badge tt">✓ Posted TikTok</span>`);
-    el.innerHTML = `<div class="thumb">${j.state === "done" ? "" : '<div class="spin">' + (j.state === "failed" ? "⚠" : '<span class="spinner"></span>') + "</div>"}</div>
+    el.innerHTML = `<div class="thumb">${j.state === "done" ? "" : '<div class="spin">' + (j.state === "failed" || j.state === "review" ? "⚠" : '<span class="spinner"></span>') + "</div>"}</div>
       <div style="min-width:0;flex:1"><div class="t">${esc(j.title)}</div>${pill}
       <div class="small muted" style="margin-top:6px"><span class="step"></span>${j.state === "done" || j.state === "failed" ? esc(ago(st.finished || j.created)) : ""}</div>
       <div class="badges">${badges.join("")}</div></div>`;
     el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',`Open ${j.title}`);
-    el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openViewer(j.id);}};
-    el.onclick = () => openViewer(j.id);
+    const open = () => j.state === "review" ? editJob(j) : openViewer(j.id);
+    el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
+    el.onclick = open;
+    if (j.state === "review") $(".step", el).textContent = "Tap to fix before it's made";
     box.appendChild(el);
     const coverSha = files[`jobs/${j.id}/cover.jpg`];
     if (coverSha) blobObjectUrl(coverSha, "image/jpeg").then(u => { $(".thumb", el).style.backgroundImage = `url("${u}")`; }).catch(() => {});
@@ -682,7 +725,7 @@ function renderList() {
       const started = new Date(j.renderRun.run_started_at || j.renderRun.created_at).getTime();
       const tick = () => { const e = $(".elapsed", el); if (e) e.textContent = mmss((Date.now() - started) / 1000); };
       tick(); ticks.push(setInterval(tick, 1000));
-      if(st.message) $('.step',el).textContent=st.message;
+      if(st && st.message) $('.step',el).textContent=st.message;
       else runStep(j.renderRun).then(t => { if (t) $(".step", el).textContent = t; });
     } else if (j.state === "starting") $(".step", el).textContent = "Asking GitHub for a server…";
   }
@@ -829,13 +872,26 @@ async function jobScript(j) {
 }
 $("#v-retry").onclick = async () => {
   const j = currentJob(); if (!j) return;
+  // A job that failed while writing has no script yet — just send its idea again.
+  if (!files[`jobs/${j.id}/script.json`] && j.st?.prompt) { closeViewer(); return generateVideo(j.st.prompt); }
   try { const sc = cleanScript(await jobScript(j)); await startRender(sc, false); closeViewer(); toast("Trying again…"); }
   catch (e) { toast(e.message, true); }
 };
-$("#v-edit").onclick = async () => {
+async function editJob(j) {
+  try {
+    const raw = await jobScript(j), sc = cleanScript(raw);
+    draft = { ...sc, theme: sc.topic, upload_youtube: S.autoYT };
+    if (j.st?.problems?.length) draft.grounding = { ok: false, problems: j.st.problems };
+    store.set("draft", draft); showDraft(); closeViewer(); view("studio");
+    $("#draft").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { toast(e.message, true); }
+}
+$("#v-edit").onclick = () => { const j = currentJob(); if (j) editJob(j); };
+$("#v-remix").onclick = () => {
   const j = currentJob(); if (!j) return;
-  try { const sc = cleanScript(await jobScript(j)); draft = { ...sc, theme: sc.topic, upload_youtube: S.autoYT }; store.set("draft", draft); showDraft(); closeViewer(); $("#draft").scrollIntoView({ behavior: "smooth" }); }
-  catch (e) { toast(e.message, true); }
+  closeViewer(); view("studio");
+  const box = $("#custom-topic"); box.value = j.st?.prompt || j.topic || j.title; box.focus();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
 /* ───────────────────────── settings dialog ───────────────────────── */

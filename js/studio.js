@@ -253,3 +253,23 @@ $('#v-cancel').onclick=async()=>{
 };
 // Header turns frosted once content scrolls under it, so the status-bar area is never see-through text.
 (()=>{const h=$('header.top');const on=()=>h.classList.toggle('scrolled',window.scrollY>4);window.addEventListener('scroll',on,{passive:true});on();})();
+// ── one-box controls: look, length, rotating examples ──
+(()=>{
+  const hints={auto:'Links & articles become news videos',story:'A narrated story over footage',news:'Animated figures, headlines & charts'};
+  const syncLook=()=>{const v=store.get('look','auto');$$('.look-pill').forEach(p=>p.classList.toggle('active',p.dataset.look===v));$('#look-hint').textContent=hints[v]||'';};
+  $$('.look-pill').forEach(p=>p.onclick=()=>{store.set('look',p.dataset.look);syncLook();});
+  syncLook();
+  const len=$('#video-length');
+  const syncLen=()=>$$('.len-pill').forEach(p=>p.classList.toggle('active',p.dataset.sec===String(len.value)));
+  if(![...len.options].some(o=>o.value===String(len.value)))len.value='60';
+  $$('.len-pill').forEach(p=>p.onclick=()=>{len.value=p.dataset.sec;len.dispatchEvent(new Event('change'));syncLen();});
+  syncLen();
+  const box=$('#custom-topic');
+  const examples=['Describe a video, or paste a news link…','Why do pumpjacks nod up and down?','Paste a press release — get a news video','What a frac crew does in 24 hours','The biggest oilfield myths, debunked','How a gas plant turns raw gas into money'];
+  let n=0;setInterval(()=>{if(document.activeElement!==box&&!box.value){n=(n+1)%examples.length;box.placeholder=examples[n];}},3500);
+  // A pasted link or long article switches the hint so it's clear what will happen.
+  box.addEventListener('input',()=>{const t=box.value.trim();const h=$('#look-hint');
+    if(/https?:\/\//.test(t)&&t.length<400)h.textContent='Link detected — this becomes a sourced news video';
+    else if(t.length>=600)h.textContent='Article detected — this becomes a sourced news video';
+    else syncLook();});
+})();

@@ -155,7 +155,7 @@ async function dispatch(workflow, inputs) {
 }
 
 /* ───────────────────────── repo config (themes, prompt) ───────────────────────── */
-const FALLBACK_PROMPT = `You write scripts for a faceless YouTube Shorts / TikTok channel called "{channel}". Narrator style: {style}.
+const FALLBACK_PROMPT = `You write scripts for a faceless YouTube Shorts / TikTok channel. Narrator style: {style}.
 Topic: {theme}. Do not repeat: {avoid}.
 INTENT MATCHING IS MANDATORY. Make the requested video; do not automatically turn the topic into trivia, education, or an explanation.
 If the topic names an experience, action, mood, aesthetic, or entertainment concept, create that experience directly with vivid, sensory, action-led lines. For example, "ASMR fruit cutting" means the cutting experience itself—not brain science, history, popularity, benefits, statistics, or why people enjoy it.
